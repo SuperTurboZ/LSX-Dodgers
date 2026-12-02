@@ -1,7 +1,11 @@
 
 ;	LSX-Dodgers CCP WORK
 
-PATHX	EQU	59
+;	CCPワーク
+;	PATHおよびバッチファイル用FCB
+;	CCP用の文字列
+
+PATHX	EQU	64
 PATHD:	DS	PATHX
 PATHE:	DB	0
 
