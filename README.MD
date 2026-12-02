@@ -9,8 +9,25 @@ A>■
 
 生成物は `disk/ldmz2000.mzt`（カセット/FDD共通MZT）と `disk/ldmz2000.d88`（FDD起動用D88）です。実機・エミュレータでの全機能の動作確認は未完了です。
 
-以降はオリジナル版のドキュメントになります。
+```powershell
+python maked88mz.py mz2000 --assembler "C:\Tools\AILZ80ASM.exe"
+```
 
+# MZ-700/1500版の追加内容
+
+LSX-Dodgers 1.64 の MZ-700/1500 版を FDD から起動し、SASI HDD を割り当てるための IPL（`M7IPL.ASM`）と D88 生成スクリプトを追加しました。生成される `disk/ldmz700hdd.d88` には、IPL、`LD.MZT`、HDD ドライバ `HDDM7.COM`、共通コマンドが入ります。
+
+LSX-Dodgers の隣に `LD-hdd` の `MZ2000` ブランチを置き、LSX-Dodgers の直下で次を実行します。DOS の BPB 変換先に合わせて `HDDM7.COM` をビルドし、適合を確認してから収録します。ビルド済みのドライバを使う場合は `--driver` で指定できます。
+
+```powershell
+python maked88mz.py mz700 --assembler "C:\Tools\AILZ80ASM.exe"
+```
+
+D88 の構造と収録内容は検証済みです。実機・エミュレータでの起動と SASI HDD の動作は未確認です。
+
+---
+
+# オリジナル版の説明（master）
 
 # 機能概略
 

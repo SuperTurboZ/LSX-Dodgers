@@ -1,0 +1,177 @@
+﻿                                ;*** AILZ80ASM *** Z-80 Assembler, version 1.0.31.0, LST:Full:4
+                                ; IPL loader for LSX-Dodgers MZ-700/1500.
+                                ; The IPL sector is 256 bytes and loads the FAT12 MZT from LBA 10.
+       0000                     S27BUF          EQU 0
+                                                INCLUDE "M7DEF.ASM"
+                                
+                                ;   LSX-Dodgers DEF
+                                ;   MZ-700/1500
+                                
+                                ;   MZ-700/1500向けLSX-Dodgersシステム定数・メモリ配置定義（DEF）
+                                ;   40x25画面（WIDTH/LINE/COLORF）およびキーリピート定数（KEYSP_H/KEYSP_L）
+                                ;   MAX_SEC_SZ_H=4（1024バイトセクタ対応）
+                                
+       0001                     MAC EQU 1   ;MZ-700/1500
+       0000                     DEV EQU 0
+                                
+       011D                     VER_6F  EQU 0011DH
+                                
+       8080                     RUN EQU 08080H
+       8000                     OFFSET  EQU RUN-128
+       CF06                     BDOS    EQU 0CF06H
+       F000                     WORKAD  EQU 0F000H
+       ED40                     TABLEAD EQU 0ED40H
+       F300                     KEYBF   EQU 0F300H
+       F330                     FATBF   EQU 0F330H
+       FB30                     DTBUF   EQU 0FB30H
+       FF30                     KBUF    EQU 0FF30H
+       FFD9                     TRAP38  EQU 0FFD9H
+       0028                     WIDTH   EQU 40
+       0019                     LINE    EQU 25
+       0070                     COLORF  EQU 070H
+       0014                     KEYSP_H EQU 20
+       0083                     KEYSP_L EQU 131
+       0009                     COMS    EQU 9
+       0004                     MAX_SEC_SZ_H    EQU 4       ;1セクタ1024バイトのサポート(2:off 4:on)
+       0100                     BUFFER  EQU 00100H
+       0000                     S27BUF_COM  EQU S27BUF
+[EOF:M7DEF.ASM:UTF_8]
+                                
+       8000                     LOAD_TOP        EQU OFFSET
+       8080                     EXEC_TOP        EQU RUN
+       0102                     FILE_TOP        EQU 1*256+2       ; cylinder 0, side 1, sector 2 (LBA 10)
+       0009                     SECS_PER_TRK    EQU 9
+                                
+       00D8                     FDC_CMD         EQU 0D8H
+       00D8                     FDC_STS         EQU 0D8H
+       00D9                     FDC_TRK         EQU 0D9H
+       00DA                     FDC_SEC         EQU 0DAH
+       00DB                     FDC_DAT         EQU 0DBH
+       00DC                     FDD_DSEL        EQU 0DCH
+       00DD                     FDD_SIDE        EQU 0DDH
+                                
+       0003                     MZ_MODEL        EQU 3             ; MZ-700/1500
+                                
+000000 1200                                     ORG 01200H
+       1200                     IPLPRO:
+000000 1200 03                                  DB MZ_MODEL
+000001 1201 49504C50524F                        DB "IPLPRO"
+000007 1207 4C442D4D5A372020                    DB "LD-MZ7    "
+            2020                
+000011 1211 0D                                  DB 00DH
+000012 1212 0012                                DW 01200H
+000014 1214 0001                                DW 00100H
+000016 1216 0012                                DW IPLPRO
+000018 1218 2012                                DW ENTRY
+00001A 121A 0000                                DW 00000H
+00001C 121C 0000                                DW 00000H
+00001E 121E 0000                                DW 00000H
+                                
+       1220                     ENTRY:
+000020 1220 210080          10                  LD HL,OFFSET
+000023 1223 110201          10                  LD DE,FILE_TOP
+000026 1226 3E14             7                  LD A,0x2800/0x200   ; 20 logical sectors (10 KiB)
+000028 1228 CD3C12          17                  CALL FDD_READ_SECTORS
+00002B 122B D28080          10                  JP NC,EXEC_TOP
+                                
+       122E                     LOAD_ERROR:
+00002E 122E 113412          10                  LD DE,MSG_LOADERR
+000031 1231 DF              12                  RST 18H
+000032 1232 18FE            12                  JR $
+                                
+       1234                     MSG_LOADERR:
+000034 1234 204552524F52210D                    DB " ERROR!",13
+                                
+                                ; D=start physical track, E=sector, HL=destination, A=sector count.
+       123C                     FDD_READ_SECTORS:
+00003C 123C 08               4                  EX AF,AF'
+00003D 123D 3E84             7                  LD A,084H
+00003F 123F D3DC            11                  OUT (FDD_DSEL),A
+000041 1241 CD8312          17                  CALL FDD_WAIT_READY
+000044 1244 D8              11                  RET C
+       1245                     FDD_NEXT_TRACK:
+000045 1245 7A               4                  LD A,D
+000046 1246 D3DD            11                  OUT (FDD_SIDE),A
+000048 1248 CB3F             8                  SRL A
+00004A 124A 2F               4                  CPL
+00004B 124B D3DB            11                  OUT (FDC_DAT),A
+00004D 124D CD7E12          17                  CALL FDD_SEEK
+000050 1250 D8              11                  RET C
+       1251                     FDD_NEXT_SECTOR:
+000051 1251 7B               4                  LD A,E
+000052 1252 2F               4                  CPL
+000053 1253 D3DA            11                  OUT (FDC_SEC),A
+000055 1255 3E80             7                  LD A,080H
+000057 1257 CD9A12          17                  CALL FDC_READ_SUB
+00005A 125A DBD8            11                  IN A,(FDC_STS)
+00005C 125C 2F               4                  CPL
+00005D 125D E69E             7                  AND 09EH
+00005F 125F 37               4                  SCF
+000060 1260 C0              11                  RET NZ
+000061 1261 08               4                  EX AF,AF'
+000062 1262 B7               4                  OR A
+000063 1263 3D               4                  DEC A
+000064 1264 C8              11                  RET Z
+000065 1265 08               4                  EX AF,AF'
+000066 1266 1C               4                  INC E
+000067 1267 7B               4                  LD A,E
+000068 1268 FE0A             7                  CP SECS_PER_TRK+1
+00006A 126A 38E5            12                  JR C,FDD_NEXT_SECTOR
+00006C 126C 1E01             7                  LD E,1
+00006E 126E 14               4                  INC D
+00006F 126F 18D4            12                  JR FDD_NEXT_TRACK
+                                
+       1271                     FDC_CMD_OUT:
+000071 1271 2F               4                  CPL
+000072 1272 D3D8            11                  OUT (FDC_CMD),A
+000074 1274 0600             7                  LD B,0
+       1276                     FDC_CMD_BSY_W:
+000076 1276 DBD8            11                  IN A,(FDC_STS)
+000078 1278 2F               4                  CPL
+000079 1279 0F               4                  RRCA
+00007A 127A D8              11                  RET C
+00007B 127B 10F9            13                  DJNZ FDC_CMD_BSY_W
+00007D 127D C9              10                  RET
+                                
+       127E                     FDD_SEEK:
+00007E 127E 3E1F             7                  LD A,01FH
+000080 1280 CD7112          17                  CALL FDC_CMD_OUT
+                                
+       1283                     FDD_WAIT_READY:
+000083 1283 E5              11                  PUSH HL
+000084 1284 0603             7                  LD B,3
+000086 1286 210000          10                  LD HL,0
+       1289                     FDD_WAIT_READY_L:
+000089 1289 DBD8            11                  IN A,(FDC_STS)
+00008B 128B 2F               4                  CPL
+00008C 128C E681             7                  AND 081H
+00008E 128E 2808            12                  JR Z,FDD_WAIT_RET
+000090 1290 2B               6                  DEC HL
+000091 1291 7C               4                  LD A,H
+000092 1292 B5               4                  OR L
+000093 1293 20F4            12                  JR NZ,FDD_WAIT_READY_L
+000095 1295 10F2            13                  DJNZ FDD_WAIT_READY_L
+000097 1297 37               4                  SCF
+       1298                     FDD_WAIT_RET:
+000098 1298 E1              10                  POP HL
+000099 1299 C9              10                  RET
+                                
+       129A                     FDC_READ_SUB:
+00009A 129A CD7112          17                  CALL FDC_CMD_OUT
+       129D                     FDC_NDRQ:
+00009D 129D DBD8            11                  IN A,(FDC_STS)
+00009F 129F 2F               4                  CPL
+0000A0 12A0 0F               4                  RRCA
+0000A1 12A1 D8              11                  RET C
+0000A2 12A2 0F               4                  RRCA
+0000A3 12A3 38F8            12                  JR C,FDC_NDRQ
+0000A5 12A5 DBDB            11                  IN A,(FDC_DAT)
+0000A7 12A7 2F               4                  CPL
+0000A8 12A8 77               7                  LD (HL),A
+0000A9 12A9 23               6                  INC HL
+0000AA 12AA C39D12          10                  JP FDC_NDRQ
+                                
+                                                ; AILZ80ASM emits the ORG-relative binary.  Pad to one
+                                                ; complete 256-byte IPL record (01200h..012ffh).
+       12AD                                     DS 1300H-$
+[EOF:M7IPL.ASM:UTF_8]
